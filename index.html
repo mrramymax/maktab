@@ -1,0 +1,33 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>قضايا المكتب</title>
+<style>*{box-sizing:border-box}body{margin:0 auto;max-width:640px;padding:16px;background:#f6f4ef;color:#1d2430;font:16px system-ui,Tahoma}input,textarea,button{font:inherit;width:100%;padding:11px;margin:4px 0;border:1px solid #d8d2c4;border-radius:8px;background:#fff}button{background:#1f4e5f;color:#fff;border:0}article{background:#fff;border:1px solid #d8d2c4;border-radius:10px;padding:12px;margin:10px 0}p{white-space:pre-wrap;margin:6px 0;overflow-wrap:anywhere}#note{background:#fff1c2;padding:10px;border-radius:8px}[hidden]{display:none!important}</style></head><body>
+<h2>قضايا المكتب</h2><p id="msg"></p>
+<form id="login"><input id="em" type="email" placeholder="الإيميل" required><input id="pw" type="password" placeholder="كلمة السر" required><button>دخول</button><button type="button" id="reset">نسيت / غيّر كلمة السر</button></form>
+<div id="app" hidden><p id="note" hidden></p>
+<form id="f" hidden><input name="client" placeholder="اسم العميل" required><input name="num" placeholder="رقم القضية والسنة" required><input name="court" placeholder="مكان الجلسة"><label>تاريخ الجلسة<input type="date" name="date"></label><input name="status" placeholder="القضية فين دلوقتي؟"><textarea name="notes" placeholder="ملاحظات"></textarea><button>حفظ</button><button type="button" id="cancel">إلغاء</button></form>
+<input id="q" type="search" placeholder="بحث"><button id="add">+ قضية جديدة</button><div id="list"></div>
+<div id="admin" hidden><h3>الموظفين</h3><input id="mem" type="email" placeholder="إيميل الموظف"><button id="addm">إضافة للفريق</button><div id="members"></div><button id="backup">نسخة احتياطية</button></div>
+<button id="out">خروج</button></div>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,signInWithEmailAndPassword,sendPasswordResetEmail,sendEmailVerification,onAuthStateChanged,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,collection,doc,setDoc,deleteDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const app=initializeApp({apiKey:"AIzaSyDdeoNVO4RLNggNGO7tBACxUxi4SfP_dDU",authDomain:"ramy-max.firebaseapp.com",projectId:"ramy-max",storageBucket:"ramy-max.firebasestorage.app",messagingSenderId:"90315825407",appId:"1:90315825407:web:ed8e72a2d9133c4f5b2cca"});
+const ADMIN="mrramymax@gmail.com",auth=getAuth(app),db=getFirestore(app),$=i=>document.getElementById(i),f=$('f'),F=['client','num','court','date','status','notes'];
+let all=[],id=null,isAdmin=false,subs=[];
+const say=t=>$('msg').textContent=t, fail=()=>say('العملية لم تتم. تأكد من الإنترنت وإن حسابك مضاف للفريق.');
+function el(t,x,p){const e=document.createElement(t);e.textContent=x;p.append(e);return e}
+function confirmBtn(b,fn){let s;b.onclick=()=>{if(!s){s=1;b.textContent='اضغط تاني للتأكيد';return}fn().catch(fail)}}
+function open(c){id=c.id||null;F.forEach(k=>f[k].value=c[k]||'');f.hidden=false;f.scrollIntoView()}
+function draw(){const q=$('q').value.trim();$('list').textContent='';all.filter(c=>F.some(k=>(c[k]||'').includes(q))).sort((a,b)=>(a.date||'9').localeCompare(b.date||'9')).forEach(c=>{const a=el('article','',$('list'));el('h3',c.client+' — '+c.num,a);[['المكان',c.court],['الجلسة',c.date],['الحالة',c.status],['ملاحظات',c.notes],['آخر تعديل',c.by]].forEach(([n,v])=>v&&el('p',n+': '+v,a));el('button','تعديل',a).onclick=()=>open(c);if(isAdmin)confirmBtn(el('button','مسح',a),()=>deleteDoc(doc(db,'cases',c.id)))})}
+$('q').oninput=draw;$('add').onclick=()=>open({});$('cancel').onclick=()=>f.hidden=true;$('out').onclick=()=>signOut(auth);
+f.onsubmit=e=>{e.preventDefault();const o={by:auth.currentUser.email};F.forEach(k=>o[k]=f[k].value.trim());setDoc(id?doc(db,'cases',id):doc(collection(db,'cases')),o).catch(fail);f.hidden=true};
+$('login').onsubmit=e=>{e.preventDefault();say('');signInWithEmailAndPassword(auth,$('em').value.trim(),$('pw').value).catch(()=>say('الإيميل أو كلمة السر غير صحيحة'))};
+$('reset').onclick=()=>{const m=$('em').value.trim();if(!m)return say('اكتب إيميلك الأول');sendPasswordResetEmail(auth,m).then(()=>say('لو الإيميل مسجل هتوصلك رسالة (بص في Spam)')).catch(fail)};
+$('addm').onclick=()=>{const m=$('mem').value.trim().toLowerCase();if(m)setDoc(doc(db,'members',m),{ok:true}).then(()=>$('mem').value='').catch(fail)};
+$('backup').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(all,null,2)],{type:'application/json'}));a.download='cases-backup.json';a.click()};
+onAuthStateChanged(auth,u=>{subs.forEach(s=>s());subs=[];all=[];$('list').textContent=$('members').textContent='';$('app').hidden=true;$('login').hidden=!!u;if(!u)return;
+if(!u.emailVerified){sendEmailVerification(u).catch(()=>{});say('بعتنا رسالة تأكيد على إيميلك (بص في Spam). دوس اللينك وبعدين سجل دخول تاني.');signOut(auth);return}
+say('');isAdmin=u.email===ADMIN;$('app').hidden=false;$('admin').hidden=!isAdmin;let first=true;
+subs.push(onSnapshot(collection(db,'cases'),s=>{if(!first&&s.docChanges().some(c=>c.type!=='removed'&&c.doc.data().by!==u.email)){$('note').textContent='🔔 فيه قضية جديدة أو اتعدلت';$('note').hidden=false;setTimeout(()=>$('note').hidden=true,8000)}first=false;all=s.docs.map(d=>({...d.data(),id:d.id}));draw()},fail));
+if(isAdmin)subs.push(onSnapshot(collection(db,'members'),s=>{$('members').textContent='';s.forEach(d=>confirmBtn(el('button','إزالة '+d.id,$('members')),()=>deleteDoc(d.ref)))},fail))});
+</script></body></html>
